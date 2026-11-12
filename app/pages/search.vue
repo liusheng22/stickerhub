@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AlbumSummary, CursorPage, HomePayload } from '#shared/types/stickers'
+import { catalogQuotaErrorData } from '#shared/utils/catalog-errors'
 
 const route = useRoute()
 const { t } = useI18n()
@@ -10,7 +11,7 @@ const cursor = computed(() => queryString(route.query.cursor) || undefined)
 const currentPage = computed(() => Math.max(1, Number.parseInt(queryString(route.query.page) || '1', 10) || 1))
 const searchKey = computed(() => `sticker-search-results:${q.value}:${cursor.value || 'first'}`)
 
-const [{ data, error, pending }, { data: homeData }] = await Promise.all([
+const [{ data, error, pending }, { data: homeData, error: homeError }] = await Promise.all([
   useAsyncData(searchKey, () => q.value
     ? $fetch<CursorPage<AlbumSummary>>('/api/site/search', { query: { q: q.value, cursor: cursor.value, limit: 24 } })
     : Promise.resolve({ data: [], nextCursor: null } satisfies CursorPage<AlbumSummary>), {
@@ -19,8 +20,12 @@ const [{ data, error, pending }, { data: homeData }] = await Promise.all([
   useFetch<HomePayload>('/api/site/home', { key: 'search-suggestions-home' }),
 ])
 
-if (error.value || !data.value) {
-  throw createError({ statusCode: 503, message: t('search.unavailable') })
+if (error.value || homeError.value || !data.value) {
+  throw createError({
+    statusCode: 503,
+    message: t('search.unavailable'),
+    data: catalogQuotaErrorData(error.value || homeError.value),
+  })
 }
 
 const page = computed(() => data.value as CursorPage<AlbumSummary>)

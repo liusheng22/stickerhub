@@ -252,7 +252,7 @@
     "apiKeyDescription": "Integrating StickerHub on your server? Verify your email, then submit your request through GitHub.",
     "applyApiKey": "Request an API Key",
     "voluntaryTitle": "Always voluntary",
-    "voluntaryDescription": "Support never changes access to StickerHub. Browsing, search, and downloads stay free."
+    "voluntaryDescription": "Each contribution helps keep StickerHub running. Browsing, search, and downloads will remain free."
   },
   "accessRequest": {
     "backToSupport": "Back to support",
@@ -292,7 +292,24 @@
     "notFoundTitle": "This sticker pack is not here",
     "notFoundDescription": "The link may be old, or this sticker pack is no longer available.",
     "unavailableTitle": "Sticker packs are temporarily unavailable",
-    "unavailableDescription": "Try again in a moment.",
+    "unavailableDescription": "The service is temporarily unavailable. Please try again shortly.",
+    "quotaTitle": "The server allowance is used up",
+    "quotaDescription": "More people have visited and searched for stickers this month, so the server's free allowance has run out and sticker content is temporarily unavailable.",
+    "supportEyebrow": "Free forever · high traffic this month",
+    "supportDescription": "StickerHub will remain free. Traffic has been higher this month and the server's free allowance has run out, so the site is temporarily unavailable. Small contributions from the community can help bring it back and keep it free.",
+    "showSupport": "Contribute to restore the site",
+    "hideSupport": "Not now, support later",
+    "supportPage": "View all ways to support",
+    "supportNote": "Support is optional. Every contribution helps the site recover faster, while all content remains free for everyone.",
+    "costSummaryLabel": "Website service status",
+    "monthlyCostLabel": "Monthly cost to keep the site running",
+    "monthlyCostValue": "About US $5.99",
+    "monthlyCostDescription": "Together, small contributions can cover this month's service cost and bring back sticker browsing and search.",
+    "qrEyebrow": "Help restore the site",
+    "qrTitle": "Help bring StickerHub back",
+    "qrDescription": "Each contribution brings the website one step closer to recovery.",
+    "supportersEyebrow": "With thanks to our supporters",
+    "supporterCount": "{count} supporters",
     "browse": "Browse sticker packs"
   },
   "docs": {

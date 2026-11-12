@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CreatorPagePayload } from '#shared/types/stickers'
+import { catalogQuotaErrorData } from '#shared/utils/catalog-errors'
 
 const route = useRoute()
 const { locale, t } = useI18n()
@@ -13,6 +14,7 @@ if (error.value || !data.value) {
   throw createError({
     statusCode: error.value?.statusCode === 404 ? 404 : 503,
     message: error.value?.statusCode === 404 ? t('creator.notAvailable') : t('creators.unavailable'),
+    data: catalogQuotaErrorData(error.value),
   })
 }
 

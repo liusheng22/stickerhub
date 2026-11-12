@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AlbumSummary, NumberedPage } from '#shared/types/stickers'
+import { catalogQuotaErrorData } from '#shared/utils/catalog-errors'
 
 const route = useRoute()
 const { locale, t } = useI18n()
@@ -22,7 +23,11 @@ const { data, error, pending } = await useAsyncData(catalogKey, () => $fetch<Num
 }))
 
 if (error.value || !data.value) {
-  throw createError({ statusCode: 503, message: t('common.catalogUnavailable') })
+  throw createError({
+    statusCode: 503,
+    message: t('common.catalogUnavailable'),
+    data: catalogQuotaErrorData(error.value),
+  })
 }
 
 const page = computed(() => data.value as NumberedPage<AlbumSummary>)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CreatorSummary, CursorPage } from '#shared/types/stickers'
+import { catalogQuotaErrorData } from '#shared/utils/catalog-errors'
 
 const route = useRoute()
 const { t } = useI18n()
@@ -20,7 +21,11 @@ const { data, error, pending } = await useAsyncData(creatorKey, () => $fetch<Cur
 })
 
 if (error.value || !data.value) {
-  throw createError({ statusCode: 503, message: t('creators.unavailable') })
+  throw createError({
+    statusCode: 503,
+    message: t('creators.unavailable'),
+    data: catalogQuotaErrorData(error.value),
+  })
 }
 
 const page = computed(() => data.value as CursorPage<CreatorSummary>)

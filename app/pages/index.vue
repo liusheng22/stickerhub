@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import type { HomePayload } from '#shared/types/stickers'
+import { catalogQuotaErrorData } from '#shared/utils/catalog-errors'
 
 const { t } = useI18n()
 const localePath = useLocalePath()
 const { data, error } = await useFetch<HomePayload>('/api/site/home', { key: 'sticker-hub-home' })
 
 if (error.value || !data.value) {
-  throw createError({ statusCode: 503, message: t('common.catalogUnavailable') })
+  throw createError({
+    statusCode: 503,
+    message: t('common.catalogUnavailable'),
+    data: catalogQuotaErrorData(error.value),
+  })
 }
 
 const home = computed(() => data.value as HomePayload)

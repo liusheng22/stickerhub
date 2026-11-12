@@ -252,7 +252,7 @@
     "apiKeyDescription": "准备在服务器端接入 StickerHub？先验证邮箱，再通过 GitHub 提交申请。",
     "applyApiKey": "申请 API Key",
     "voluntaryTitle": "完全自愿",
-    "voluntaryDescription": "赞赏不会改变对 StickerHub 的访问。浏览、搜索和下载始终免费。"
+    "voluntaryDescription": "每一份赞赏，都能帮助 StickerHub 持续运营。浏览、搜索和下载仍将永久免费。"
   },
   "accessRequest": {
     "backToSupport": "返回赞赏页",
@@ -292,7 +292,24 @@
     "notFoundTitle": "这里没有这套表情包",
     "notFoundDescription": "链接可能已经过期，或者这套表情包已不再提供。",
     "unavailableTitle": "表情包暂时不可用",
-    "unavailableDescription": "请稍后再试。",
+    "unavailableDescription": "服务暂时出现问题，请稍后再试。",
+    "quotaTitle": "服务器额度已用完",
+    "quotaDescription": "本月网站访问流量比较大，服务器的免费额度已经用完，内容暂时无法打开。",
+    "supportEyebrow": "永久免费 · 本月访问量较大",
+    "supportDescription": "StickerHub 会一直免费开放。这个月访问流量较大，服务器的免费额度已用完，网站暂时无法正常访问。大家一起支持一点，就能帮助网站恢复访问，继续免费提供表情包。",
+    "showSupport": "赞赏，帮助恢复网站",
+    "hideSupport": "暂不赞赏，以后支持",
+    "supportPage": "查看全部支持方式",
+    "supportNote": "赞赏完全自愿。每一份支持都会帮助网站更快恢复；恢复后所有内容仍永久免费开放。",
+    "costSummaryLabel": "网站服务状态",
+    "monthlyCostLabel": "网站运行的服务费用",
+    "monthlyCostValue": "US $5.99/月",
+    "monthlyCostDescription": "每一份赞赏，能够让网站为大家多一些服务",
+    "qrEyebrow": "帮助网站恢复",
+    "qrTitle": "一起帮助 StickerHub 恢复服务",
+    "qrDescription": "每一份赞赏，都能让网站离恢复更近一步。",
+    "supportersEyebrow": "感谢以下支持者",
+    "supporterCount": "{count} 位支持者",
     "browse": "浏览表情包"
   },
   "docs": {

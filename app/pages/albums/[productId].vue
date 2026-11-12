@@ -2,6 +2,7 @@
 import type { AlbumPagePayload, RelatedAlbumGroup } from '#shared/types/stickers'
 import { creatorLabel, creatorSlug, deriveSeriesKey, isPlatformPublisher } from '#shared/utils/related'
 import { albumHeroImage } from '#shared/utils/text'
+import { catalogQuotaErrorData } from '#shared/utils/catalog-errors'
 
 const route = useRoute()
 const { locale, t } = useI18n()
@@ -17,6 +18,7 @@ if (error.value || !data.value) {
   throw createError({
     statusCode: error.value?.statusCode === 404 ? 404 : 503,
     message: error.value?.statusCode === 404 ? t('album.notAvailable') : t('common.catalogUnavailable'),
+    data: catalogQuotaErrorData(error.value),
   })
 }
 
