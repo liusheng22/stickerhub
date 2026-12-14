@@ -212,6 +212,10 @@ export default defineNuxtConfig({
     '/support': cachedInProduction(600),
     '/support/api-key': { headers: { ...securityHeaders, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } },
     '/api/site/**': cachedInProduction(300),
+    // Keep Nitro's query-aware cache instead of Vercel ISR for these endpoints.
+    '/api/site/albums': { isr: false },
+    '/api/site/creators': { isr: false },
+    '/api/site/search': { isr: false },
     '/api/access-requests/**': { headers: { ...securityHeaders, 'Cache-Control': 'no-store' } },
     '/api/integrations/wxemoticon/albums/**': {
       headers: { ...securityHeaders, 'Cache-Control': wxemoticonCacheControl },
