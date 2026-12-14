@@ -8,17 +8,14 @@ import type {
   HomePayload,
   NumberedPage,
   RelatedAlbumGroup,
+  RelatedAlbumReason,
   StickerMember,
   StickerPreview,
 } from '#shared/types/stickers'
 import {
   creatorLabel,
-  creatorSlug,
   deriveSeriesKey,
-  isPlatformPublisher,
-  normalizeCopyright,
-  stableOffset,
-} from '#shared/utils/related'
+} from '../../../shared/utils/related'
 import { selectOne, selectRows } from '../db'
 
 export interface AlbumListOptions {
@@ -46,20 +43,13 @@ export interface CreatorListOptions {
   limit: number
 }
 
-const catalogAlbumCount = 18_052
-const catalogStickerCount = 321_143
-
 function albumSummaryColumnsForProduct(alias: string): string {
   return `
     ${alias}.product_id, ${alias}.pack_name, ${alias}.description,
     ${alias}.status, ${alias}.attr, ${alias}.price_text,
     ${alias}.icon_url, ${alias}.thumb_url, ${alias}.banner_url,
     ${alias}.version_a, ${alias}.version_b, ${alias}.detail_status,
-    (
-      SELECT COUNT(*)
-      FROM album_members AS member_counts
-      WHERE member_counts.product_id = ${alias}.product_id
-    ) AS member_count
+    stats.member_count
   `
 }
 
@@ -72,78 +62,6 @@ const safeMemberColumns = `
 const stickerPreviewColumns = `
   member_index, md5, display_name, caption, attached_text,
   cdn_url, thumb_url
-`
-
-const normalizedCopyrightSql = `
-  LOWER(TRIM(
-    REPLACE(
-      REPLACE(
-        REPLACE(
-          REPLACE(
-            REPLACE(copyright, 'Copyright ©', ''),
-            'Copyright',
-            ''
-          ),
-          '©',
-          ''
-        ),
-        '®',
-        ''
-      ),
-      '™',
-      ''
-    )
-  ))
-`
-
-const creatorLabelSql = `
-  TRIM(
-    REPLACE(
-      REPLACE(
-        REPLACE(
-          REPLACE(
-            REPLACE(copyright, 'Copyright ©', ''),
-            'Copyright',
-            ''
-          ),
-          '©',
-          ''
-        ),
-        '®',
-        ''
-      ),
-      '™',
-      ''
-    )
-  )
-`
-
-const creatorRollupCte = `
-  WITH creator_albums AS (
-    SELECT
-      ${albumSummaryColumnsForProduct('p')},
-      ${normalizedCopyrightSql} AS normalized_copyright,
-      ${creatorLabelSql} AS creator_name
-    FROM products AS p
-    WHERE p.copyright IS NOT NULL
-  ),
-  creator_rollup AS (
-    SELECT
-      normalized_copyright,
-      MIN(creator_name) AS creator_name,
-      COUNT(*) AS album_count,
-      SUM(member_count) AS sticker_count,
-      MAX(COALESCE(NULLIF(icon_url, ''), NULLIF(banner_url, ''), NULLIF(thumb_url, ''))) AS cover_url
-    FROM creator_albums
-    WHERE normalized_copyright != ''
-      AND normalized_copyright NOT LIKE '%tencent%'
-      AND normalized_copyright NOT LIKE '%wechat%'
-      AND normalized_copyright NOT LIKE '%weixin%'
-      AND normalized_copyright NOT LIKE '%腾讯%'
-      AND normalized_copyright NOT LIKE '%微信%'
-    GROUP BY normalized_copyright
-    HAVING COUNT(*) >= 2
-  )
 `
 
 function asString(value: unknown): string | null {
@@ -243,7 +161,7 @@ function mapStickerPreview(row: Record<string, unknown>): StickerPreview {
 function mapCreatorSummary(row: Record<string, unknown>): CreatorSummary {
   const name = requiredString(row.creator_name)
   return {
-    slug: creatorSlug(name) || '',
+    slug: requiredString(row.slug),
     name,
     albumCount: requiredNumber(row.album_count),
     stickerCount: requiredNumber(row.sticker_count),
@@ -275,6 +193,7 @@ export async function listAlbums(options: AlbumListOptions): Promise<CursorPage<
     `
       SELECT ${albumSummaryColumnsForProduct('p')}
       FROM products AS p
+      JOIN catalog_album_stats AS stats ON stats.product_id = p.product_id
       WHERE (:cursor IS NULL OR p.product_id > :cursor)
         AND (:query IS NULL OR p.pack_name LIKE :query ESCAPE '\\' OR p.description LIKE :query ESCAPE '\\')
         AND (:status IS NULL OR p.status = :status)
@@ -296,16 +215,20 @@ export async function listAlbums(options: AlbumListOptions): Promise<CursorPage<
 
 export async function listSiteAlbumPage(options: SiteAlbumPageOptions): Promise<NumberedPage<AlbumSummary>> {
   const query = options.q ? `%${escapeLike(options.q)}%` : null
-  let total = catalogAlbumCount
-  let page = Math.min(options.page, Math.max(1, Math.ceil(total / options.limit)))
 
   if (!query) {
+    const totals = await selectOne('SELECT album_count FROM catalog_totals')
+    const total = requiredNumber(totals?.album_count)
+    const page = Math.min(options.page, Math.max(1, Math.ceil(total / options.limit)))
     const rows = await selectRows(
       `
         SELECT ${albumSummaryColumnsForProduct('p')}
-        FROM products AS p
+        FROM (
+          SELECT product_id FROM products ORDER BY product_id LIMIT :limit OFFSET :offset
+        ) AS page
+        JOIN products AS p ON p.product_id = page.product_id
+        JOIN catalog_album_stats AS stats ON stats.product_id = p.product_id
         ORDER BY p.product_id
-        LIMIT :limit OFFSET :offset
       `,
       {
         limit: options.limit,
@@ -325,6 +248,7 @@ export async function listSiteAlbumPage(options: SiteAlbumPageOptions): Promise<
     `
       SELECT ${albumSummaryColumnsForProduct('p')}, COUNT(*) OVER() AS total_count
       FROM products AS p
+      JOIN catalog_album_stats AS stats ON stats.product_id = p.product_id
       WHERE p.pack_name LIKE :query ESCAPE '\\' OR p.description LIKE :query ESCAPE '\\'
       ORDER BY p.product_id
       LIMIT :limit OFFSET :offset
@@ -336,9 +260,9 @@ export async function listSiteAlbumPage(options: SiteAlbumPageOptions): Promise<
     },
   )
 
-  total = requiredNumber(rows[0]?.total_count)
+  let total = requiredNumber(rows[0]?.total_count)
   const lastPage = Math.max(1, Math.ceil(total / options.limit))
-  page = Math.min(options.page, lastPage)
+  let page = Math.min(options.page, lastPage)
 
   // A window count is unavailable when an offset is beyond the last row.
   // Only this exceptional path needs a count and a second page query.
@@ -359,6 +283,7 @@ export async function listSiteAlbumPage(options: SiteAlbumPageOptions): Promise<
         `
           SELECT ${albumSummaryColumnsForProduct('p')}
           FROM products AS p
+          JOIN catalog_album_stats AS stats ON stats.product_id = p.product_id
           WHERE p.pack_name LIKE :query ESCAPE '\\' OR p.description LIKE :query ESCAPE '\\'
           ORDER BY p.product_id
           LIMIT :limit OFFSET :offset
@@ -383,16 +308,15 @@ export async function listSiteAlbumPage(options: SiteAlbumPageOptions): Promise<
 export async function listCreators(options: CreatorListOptions): Promise<CursorPage<CreatorSummary>> {
   const rows = await selectRows(
     `
-      ${creatorRollupCte}
-      SELECT normalized_copyright, creator_name, album_count, sticker_count, cover_url
-      FROM creator_rollup
-      WHERE (:cursor IS NULL OR normalized_copyright > :cursor)
+      SELECT normalized_copyright, creator_name, slug, album_count, sticker_count, cover_url
+      FROM catalog_creators
+      WHERE normalized_copyright > :cursor
         AND (:query IS NULL OR normalized_copyright LIKE :query ESCAPE '\\')
       ORDER BY normalized_copyright
       LIMIT :limit
     `,
     {
-      cursor: options.cursor ?? null,
+      cursor: options.cursor ?? '',
       query: options.q ? `%${escapeLike(options.q.toLocaleLowerCase())}%` : null,
       limit: options.limit + 1,
     },
@@ -408,15 +332,16 @@ export async function listCreators(options: CreatorListOptions): Promise<CursorP
 }
 
 export async function getCreatorPagePayload(slug: string): Promise<CreatorPagePayload | null> {
-  const creatorRows = await selectRows(
+  const creatorRow = await selectOne(
     `
-      ${creatorRollupCte}
-      SELECT normalized_copyright, creator_name, album_count, sticker_count, cover_url
-      FROM creator_rollup
+      SELECT normalized_copyright, creator_name, slug, album_count, sticker_count, cover_url
+      FROM catalog_creators
+      WHERE slug = :slug
       ORDER BY normalized_copyright
+      LIMIT 1
     `,
+    { slug },
   )
-  const creatorRow = creatorRows.find((row) => creatorSlug(asString(row.creator_name)) === slug)
 
   if (!creatorRow) {
     return null
@@ -426,9 +351,10 @@ export async function getCreatorPagePayload(slug: string): Promise<CreatorPagePa
   const albumRows = await selectRows(
     `
       SELECT ${albumSummaryColumnsForProduct('p')}
-      FROM products AS p
-      WHERE ${normalizedCopyrightSql} = :copyright
-      ORDER BY member_count DESC, p.product_id
+      FROM catalog_album_stats AS stats
+      JOIN products AS p ON p.product_id = stats.product_id
+      WHERE stats.normalized_copyright = :copyright
+      ORDER BY stats.member_count DESC, stats.product_id
     `,
     { copyright: normalizedCreator },
   )
@@ -448,11 +374,10 @@ export async function getAlbumByProductId(productId: string): Promise<AlbumDetai
         p.version_a, p.version_b, p.detail_status,
         p.price, p.currency, p.use_limit, p.copyright,
         p.detail_reason, p.detail_version,
-        COUNT(am.md5) AS member_count
+        stats.member_count
       FROM products AS p
-      LEFT JOIN album_members AS am ON am.product_id = p.product_id
+      JOIN catalog_album_stats AS stats ON stats.product_id = p.product_id
       WHERE p.product_id = :productId
-      GROUP BY p.product_id
     `,
     { productId },
   )
@@ -519,21 +444,23 @@ export async function getMemberByMd5(md5: string): Promise<StickerMember | null>
 }
 
 export async function getHomePayload(): Promise<HomePayload> {
-  const albums = await selectRows(
-    `
+  const [albums, totals] = await Promise.all([
+    selectRows(`
       SELECT ${albumSummaryColumnsForProduct('p')}
       FROM products AS p
+      JOIN catalog_album_stats AS stats ON stats.product_id = p.product_id
       ORDER BY p.product_id
       LIMIT 12
-    `,
-  )
+    `),
+    selectOne('SELECT album_count, sticker_count FROM catalog_totals'),
+  ])
 
   const mappedAlbums = albums.map(mapAlbumSummary)
 
   return {
     albums: mappedAlbums,
-    albumCount: catalogAlbumCount,
-    stickerCount: catalogStickerCount,
+    albumCount: requiredNumber(totals?.album_count),
+    stickerCount: requiredNumber(totals?.sticker_count),
     searchTrails: mappedAlbums
       .map((album) => album.packName.trim())
       .filter((name, index, names) => name.length > 0 && names.indexOf(name) === index)
@@ -542,132 +469,33 @@ export async function getHomePayload(): Promise<HomePayload> {
 }
 
 async function getRelatedAlbumGroups(album: AlbumDetail): Promise<RelatedAlbumGroup[]> {
-  const groups: RelatedAlbumGroup[] = []
-  const selected = new Set<string>([album.productId])
-  const creator = creatorLabel(album.copyright)
-  const normalizedCreator = normalizeCopyright(album.copyright)
-
-  if (creator && normalizedCreator && !isPlatformPublisher(album.copyright)) {
-    const creatorRows = await selectRows(
-      `
-        SELECT ${albumSummaryColumnsForProduct('p')}
-        FROM products AS p
-        WHERE p.product_id != :productId
-          AND ${normalizedCopyrightSql} = :copyright
-        ORDER BY
-          CASE WHEN p.status = :status THEN 0 ELSE 1 END,
-          CASE WHEN p.attr = :attr THEN 0 ELSE 1 END,
-          member_count DESC,
-          p.product_id
-        LIMIT 8
-      `,
-      {
-        productId: album.productId,
-        copyright: normalizedCreator,
-        status: album.status,
-        attr: album.attr,
-      },
-    )
-
-    const items = creatorRows
-      .map(mapAlbumSummary)
-      .filter((candidate) => {
-        if (selected.has(candidate.productId)) {
-          return false
-        }
-        selected.add(candidate.productId)
-        return true
-      })
-      .slice(0, 4)
-
-    if (items.length) {
-      groups.push({ reason: 'creator', label: `More from ${creator}`, items })
-    }
-  }
-
-  const series = deriveSeriesKey(album.packName)
-
-  if (series) {
-    const seriesRows = await selectRows(
-      `
-        SELECT ${albumSummaryColumnsForProduct('p')}
-        FROM products AS p
-        WHERE p.product_id != :productId
-          AND p.pack_name LIKE :series ESCAPE '\\'
-        ORDER BY
-          CASE WHEN p.status = :status THEN 0 ELSE 1 END,
-          CASE WHEN p.attr = :attr THEN 0 ELSE 1 END,
-          member_count DESC,
-          p.product_id
-        LIMIT 12
-      `,
-      {
-        productId: album.productId,
-        series: `%${escapeLike(series)}%`,
-        status: album.status,
-        attr: album.attr,
-      },
-    )
-
-    const items = seriesRows
-      .map(mapAlbumSummary)
-      .filter((candidate) => {
-        if (selected.has(candidate.productId)) {
-          return false
-        }
-        selected.add(candidate.productId)
-        return true
-      })
-      .slice(0, 4)
-
-    if (items.length) {
-      groups.push({ reason: 'series', label: `More in the ${series} series`, items })
-    }
-  }
-
-  const fallbackPoolSize = 240
-  const windowSize = 20
-  const offset = stableOffset(album.productId, fallbackPoolSize - windowSize + 1)
-  const fallbackRows = await selectRows(
+  const rows = await selectRows(
     `
-      SELECT ${albumSummaryColumnsForProduct('p')}
-      FROM products AS p
-      ORDER BY p.product_id
-      LIMIT :limit OFFSET :offset
+      SELECT recommendations.reason, ${albumSummaryColumnsForProduct('p')}
+      FROM catalog_related_albums AS recommendations
+      JOIN products AS p ON p.product_id = recommendations.related_product_id
+      JOIN catalog_album_stats AS stats ON stats.product_id = p.product_id
+      WHERE recommendations.product_id = :productId
+      ORDER BY recommendations.position
     `,
-    { limit: windowSize, offset },
+    { productId: album.productId },
   )
 
-  let candidates = fallbackRows.map(mapAlbumSummary)
-  if (candidates.length < 4 || candidates.filter(candidate => !selected.has(candidate.productId)).length < 4) {
-    candidates = candidates.concat(
-      (await selectRows(
-        `
-          SELECT ${albumSummaryColumnsForProduct('p')}
-          FROM products AS p
-          ORDER BY p.product_id
-          LIMIT :limit
-        `,
-        { limit: windowSize },
-      )).map(mapAlbumSummary),
-    )
+  const labels: Record<RelatedAlbumReason, string> = {
+    creator: `More from ${creatorLabel(album.copyright)}`,
+    series: `More in the ${deriveSeriesKey(album.packName)} series`,
+    fallback: 'More to explore',
+  }
+  const groups = new Map<RelatedAlbumReason, RelatedAlbumGroup>()
+  for (const row of rows) {
+    // The catalog builder and the database CHECK constrain reason to the three values above.
+    const reason = row.reason as RelatedAlbumReason
+    const group = groups.get(reason) ?? { reason, label: labels[reason], items: [] }
+    group.items.push(mapAlbumSummary(row))
+    groups.set(reason, group)
   }
 
-  const fallbackItems = candidates
-    .filter((candidate) => {
-      if (selected.has(candidate.productId)) {
-        return false
-      }
-      selected.add(candidate.productId)
-      return true
-    })
-    .slice(0, 4)
-
-  if (fallbackItems.length) {
-    groups.push({ reason: 'fallback', label: 'More to explore', items: fallbackItems })
-  }
-
-  return groups
+  return [...groups.values()]
 }
 
 export async function getAlbumPagePayload(productId: string): Promise<AlbumPagePayload | null> {
@@ -700,15 +528,12 @@ export async function listSitemapAlbums(): Promise<Array<{ productId: string }>>
 export async function listSitemapCreators(): Promise<Array<{ slug: string }>> {
   const rows = await selectRows(
     `
-      ${creatorRollupCte}
-      SELECT creator_name
-      FROM creator_rollup
+      SELECT slug
+      FROM catalog_creators
+      WHERE slug IS NOT NULL
       ORDER BY normalized_copyright
     `,
   )
 
-  return rows
-    .map((row) => creatorSlug(asString(row.creator_name)))
-    .filter((slug): slug is string => Boolean(slug))
-    .map((slug) => ({ slug }))
+  return rows.map(row => ({ slug: requiredString(row.slug) }))
 }

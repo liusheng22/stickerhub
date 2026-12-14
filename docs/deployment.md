@@ -60,6 +60,24 @@ After the first valid Worker deployment, secrets can be uploaded in one operatio
 - Use a separate writable Turso database or writer token for the API Key Store.
 - Production API access should fail closed when the durable Upstash rate limiter is not configured.
 
+### Prepare the read-only catalog
+
+Prepare each new SQLite snapshot before importing it. The application reads the derived album counts, creator summaries, and recommendations from the prepared snapshot.
+
+```bash
+node scripts/prepare-catalog.ts /absolute/path/to/source.db .data/emoticon-prepared.db
+```
+
+Use a new output path under an existing directory. The script opens the source in read-only mode and only publishes the output after preparation succeeds. For local development, point `STICKERHUB_SQLITE_PATH` at the prepared file. Leave both Turso content credentials unset to select the local file.
+
+For production, import the prepared snapshot into a new Turso content database and create a read-only token for it. Validate the new database before switching both deployments to its URL and token. Deploy the application code after the database switch. Earlier releases can also read the prepared snapshot, which still includes the original catalog tables and views. Keep the old database until the cutover is verified.
+
+```bash
+turso db create emoticon-prepared --from-file .data/emoticon-prepared.db
+```
+
+Re-run preparation on each new source snapshot so the derived data stays in sync with the catalog. Keep SQLite files outside version control and publish only the fields exposed by the existing API.
+
 ## Email notifications
 
 When Resend is configured, StickerHub can send access-created notifications to approved integration owners and email-verification links for API Key requests.
